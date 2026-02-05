@@ -1,0 +1,14 @@
+{
+	"folders": [
+		{
+			"path": "CodeRank-Backend"
+		},
+		{
+			"path": "CodeRank-Frontend"
+		},
+		{
+			"path": "."
+		}
+	],
+	"settings": {}
+}
