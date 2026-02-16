@@ -1,3 +1,5 @@
+import { Client, ClientConfig } from 'pg';
+import { config } from '../config';
 import { query } from './pool';
 
 const migrations = [
@@ -55,8 +57,56 @@ const migrations = [
   },
 ];
 
+const quoteIdentifier = (value: string): string => `"${value.replace(/"/g, '""')}"`;
+
+const getAdminConnectionConfig = (): ClientConfig => {
+  if (config.database.url) {
+    const databaseUrl = new URL(config.database.url);
+    return {
+      host: databaseUrl.hostname,
+      port: databaseUrl.port ? parseInt(databaseUrl.port, 10) : 5432,
+      user: decodeURIComponent(databaseUrl.username),
+      password: decodeURIComponent(databaseUrl.password),
+      database: 'postgres',
+    };
+  }
+
+  return {
+    host: config.database.host,
+    port: config.database.port,
+    user: config.database.user,
+    password: config.database.password,
+    database: 'postgres',
+  };
+};
+
+async function ensureDatabaseExists(): Promise<void> {
+  const adminClient = new Client(getAdminConnectionConfig());
+
+  try {
+    await adminClient.connect();
+
+    const dbExists = await adminClient.query<{ exists: boolean }>(
+      'SELECT EXISTS (SELECT 1 FROM pg_database WHERE datname = $1) AS exists',
+      [config.database.name]
+    );
+
+    if (!dbExists.rows[0]?.exists) {
+      console.log(`Database ${config.database.name} does not exist. Creating it...`);
+      await adminClient.query(`CREATE DATABASE ${quoteIdentifier(config.database.name)}`);
+      console.log(`Database created: ${config.database.name}`);
+    } else {
+      console.log(`Database already exists: ${config.database.name}`);
+    }
+  } finally {
+    await adminClient.end();
+  }
+}
+
 async function runMigrations(): Promise<void> {
   console.log('Starting database migrations...');
+
+  await ensureDatabaseExists();
 
   // Ensure migrations table exists first
   await query(migrations[3].sql);
